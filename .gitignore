@@ -1,0 +1,6 @@
+# local tooling and review output: not part of the game
+.venv/
+frames/
+audio-src/
+.DS_Store
+*.log

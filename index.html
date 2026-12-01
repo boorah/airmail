@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Airmail: a letter's journey</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M2 17 30 4 20 28 15 19z' fill='%23f6efdf' stroke='%23c4473a' stroke-width='2'/%3E%3C/svg%3E">
+<style>
+  :root { --paper: #f6efdf; --paper2: #efe4cc; --ink: #3a2618; --soft: #6d5640; --red: #c4473a; --navy: #2f4672; --shadow: 74, 48, 22; }
+  html, body { margin: 0; height: 100%; height: 100dvh; overflow: hidden; background: #d2d4a4; overscroll-behavior: none; }
+  canvas { display: block; touch-action: none; }
+  .ui { position: fixed; z-index: 10; font-family: Georgia, 'Iowan Old Style', 'Times New Roman', serif; color: var(--ink); }
+  /* a sheet of card: cream, a quiet fibre, a warm soft shadow, a slight hand-placed turn */
+  .sheet { background: var(--paper); background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .45 0 0 0 0 .33 0 0 0 0 .2 0 0 0 .07 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+    box-shadow: 0 1px 0 rgba(255,250,240,.9) inset, 0 2px 3px rgba(var(--shadow), .28), 0 10px 22px rgba(var(--shadow), .2); border-radius: 2px; }
+  /* paper folds in on a hinge (rotation with a small overshoot), never fades or scales */
+  .fold { transform-origin: 50% 0; transform: perspective(700px) rotateX(-92deg); transition: transform .55s cubic-bezier(.28, 1.55, .5, 1); backface-visibility: hidden; }
+  .fold.on { transform: perspective(700px) rotateX(0deg) rotate(var(--tilt, -1deg)); }
+  .fold.off { transition: transform .4s cubic-bezier(.55, 0, .8, .4); }
+
+  #loading { inset: 0; display: grid; place-items: center; pointer-events: none; font-style: italic; color: #5a5a32; font-size: 17px; letter-spacing: .04em; }
+  #loading.gone { display: none; }
+
+  #title { left: 50%; top: 18%; translate: -50% 0; padding: 26px 34px 20px; text-align: center; --tilt: -1.2deg; max-width: min(78vw, 460px); }
+  #title h1 { margin: 0; font-size: clamp(34px, 6vw, 52px); font-weight: normal; letter-spacing: .06em; }
+  #title h1 span { color: var(--red); }
+  #title p { margin: 8px 0 0; font-style: italic; color: var(--soft); font-size: 15px; line-height: 1.4; }
+  #title .go { margin-top: 16px; font-size: 13px; letter-spacing: .18em; text-transform: uppercase; color: var(--navy); }
+  #title .snd-hint { margin-top: 6px; font-size: 12px; font-style: italic; color: var(--soft); }
+  #title .go b { display: inline-block; animation: nod 1.8s ease-in-out infinite; }
+  @keyframes nod { 50% { transform: translateY(4px); } }
+  /* the airmail border along the top of the title card */
+  .airmail { position: relative; }
+  .airmail::before { content: ''; position: absolute; left: 0; right: 0; top: 0; height: 7px;
+    background: repeating-linear-gradient(-45deg, var(--red) 0 10px, var(--paper) 10px 15px, var(--navy) 15px 25px, var(--paper) 25px 30px); opacity: .9; }
+
+  #caption { left: max(18px, env(safe-area-inset-left)); top: max(18px, env(safe-area-inset-top)); padding: 14px 18px 12px; max-width: min(70vw, 330px); --tilt: -1.5deg; }
+  #caption .no { font-size: 11px; letter-spacing: .22em; text-transform: uppercase; color: var(--red); }
+  #caption h2 { margin: 2px 0 4px; font-size: 22px; font-weight: normal; }
+  #caption p { margin: 0; font-style: italic; color: var(--soft); font-size: 14px; line-height: 1.38; }
+
+  #letter { right: max(16px, env(safe-area-inset-right)); bottom: max(16px, env(safe-area-inset-bottom)); width: 286px; padding: 12px 12px 10px; --tilt: 1.6deg; }
+  #letter .to { font-size: 12px; font-style: italic; color: var(--soft); margin: 2px 0 8px; }
+  #letter .to b { font-style: normal; color: var(--ink); font-weight: normal; letter-spacing: .03em; }
+  #stamps { display: flex; gap: 8px; }
+  .times { position: absolute; right: -6px; bottom: -7px; font: bold 9px/1 Georgia, serif; color: #fff8ea; background: var(--red); border-radius: 7px; padding: 2px 4px; transform: rotate(6deg); opacity: 0; transition: opacity .2s .5s; }
+  .slot.got .times { opacity: 1; }
+  .slot { width: 38px; height: 46px; border: 1.5px dashed rgba(109, 86, 64, .4); border-radius: 2px; position: relative; }
+  .stamp { position: absolute; inset: -2px; transform: perspective(300px) rotateY(-100deg); transform-origin: 0 50%; transition: transform .5s cubic-bezier(.3, 1.6, .5, 1); backface-visibility: hidden; visibility: hidden;
+    --c: #d9774f; background: #fbf3e4; padding: 4px;
+    -webkit-mask: radial-gradient(circle 3px at 3px 3px, #0000 98%, #000) -3px -3px / 7px 7px; mask: radial-gradient(circle 3px at 3px 3px, #0000 98%, #000) -3px -3px / 7px 7px; }
+  .stamp.on { transform: perspective(300px) rotateY(0deg) rotate(var(--r, -4deg)); visibility: visible; }
+  .stamp i { display: block; width: 100%; height: 100%; background: var(--c); box-sizing: border-box; position: relative; }
+  .stamp svg { position: absolute; inset: 4px; width: calc(100% - 8px); height: calc(100% - 8px); }
+  .post { position: absolute; width: 48px; height: 48px; border: 2px solid rgba(74, 58, 90, .55); border-radius: 50%; left: 16px; top: -8px; opacity: 0; transition: opacity .15s .45s;
+    font: 7px/1 Georgia, serif; letter-spacing: .12em; color: rgba(74, 58, 90, .7); display: grid; place-items: center; text-transform: uppercase; pointer-events: none; }
+  .post::after { content: ''; position: absolute; inset: 5px; border: 1px solid rgba(74, 58, 90, .45); border-radius: 50%; }
+  .slot.got .post { opacity: 1; }
+  #route { display: flex; justify-content: space-between; margin-top: 8px; font-size: 8.5px; letter-spacing: .1em; text-transform: uppercase; color: rgba(109, 86, 64, .55); }
+  #route .here { color: var(--red); }
+  #bar { height: 2px; margin-top: 4px; background: repeating-linear-gradient(90deg, rgba(109, 86, 64, .35) 0 4px, transparent 4px 8px); position: relative; }
+  #bar i { position: absolute; left: 0; top: -1px; height: 4px; width: 0; background: var(--red); border-radius: 2px; }
+
+  #sound { all: unset; cursor: pointer; display: inline-block; margin-top: 8px; font: italic 12px Georgia, serif; color: var(--navy); border-bottom: 1px dashed rgba(47, 70, 114, .45); }
+  #sound:focus-visible { outline: 2px solid var(--red); outline-offset: 2px; }
+  #sound.off { color: var(--soft); }
+  #hint { left: 50%; bottom: max(18px, env(safe-area-inset-bottom)); translate: -50% 0; font-style: italic; font-size: 14px; color: #fff8e6; text-shadow: 0 1px 3px rgba(60, 50, 20, .7); pointer-events: none; transition: opacity .8s; opacity: 0; white-space: nowrap; }
+  #hint.on { opacity: .9; }
+
+  #end { left: 50%; top: 9%; translate: -50% 0; padding: 20px 28px 18px; text-align: center; max-width: min(80vw, 400px); --tilt: .8deg; }
+  #end h3 { margin: 0 0 6px; font-weight: normal; font-size: 24px; }
+  #end p { margin: 0; font-style: italic; color: var(--soft); font-size: 14px; line-height: 1.4; }
+  #end .small { margin-top: 10px; font-size: 12px; letter-spacing: .12em; text-transform: uppercase; color: var(--navy); font-style: normal; }
+
+  @media (max-width: 600px) {
+    #letter { width: 224px; padding: 10px; } .slot { width: 29px; height: 36px; } #stamps { gap: 6px; } #route { font-size: 7px; }
+    #caption h2 { font-size: 19px; } #caption p { font-size: 13px; }
+  }
+  .noui .ui:not(#loading) { display: none; }
+</style>
+<script type="importmap">{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js", "papercraft/": "./" } }</script>
+</head>
+<body>
+<div class="ui" id="loading">folding the world&hellip;</div>
+
+<div class="ui sheet fold airmail" id="title">
+  <h1>Air<span>mail</span></h1>
+  <p>A letter, folded into a plane, flies over every state of the year.<br>The pages open as it arrives.</p>
+  <div class="go">scroll to fly <b>&darr;</b></div>
+  <div class="snd-hint">click or tap anywhere for sound</div>
+</div>
+
+<div class="ui sheet fold" id="caption"><div class="no"></div><h2></h2><p></p></div>
+
+<div class="ui sheet fold" id="letter">
+  <div class="to">From: <b id="home">home</b> &middot; To: <b>you</b></div>
+  <div id="stamps"></div>
+  <div id="route"></div>
+  <div id="bar"><i></i></div>
+  <button id="sound" type="button" aria-pressed="false" title="Sound (M)">&#9835; <span>sound off</span></button>
+</div>
+
+<div class="ui" id="hint">move to steer &middot; tap things &middot; scroll back to close the pages</div>
+
+<div class="ui sheet fold airmail" id="end">
+  <h3>Delivered.</h3>
+  <p id="endline">Every state of the year, folded into one letter.</p>
+  <div class="small">scroll up to fly back</div>
+</div>
+
+<script>
+// the paper UI: it listens to the scene's events (airmail:*) and folds its cards in and out
+(() => {
+  const Q = new URLSearchParams(location.search);
+  if (Q.has('noui')) document.body.classList.add('noui');
+  const $ = (s) => document.querySelector(s);
+  let CH = [];
+  const stamps = $('#stamps');
+  addEventListener('airmail:journey', (e) => {
+    const J = e.detail; CH = J.chapters;
+    $('#home').textContent = J.home || 'home';
+    $('#endline').textContent = `${J.legs} legs, ${CH.length} states, one letter. Scroll up to fly it again.`;
+    stamps.innerHTML = ''; $('#route').innerHTML = '';
+    CH.forEach((c) => {
+      const slot = document.createElement('div'); slot.className = 'slot';
+      slot.innerHTML = `<div class="stamp" style="--c:${c.stamp.color};--r:${(Math.random() * 10 - 5).toFixed(1)}deg"><i>${c.stamp.svg}</i></div><div class="post">${c.town}</div>` + (c.visits > 1 ? `<div class="times">&times;${c.visits}</div>` : '');
+      stamps.appendChild(slot);
+      const lab = document.createElement('span'); lab.textContent = c.short; $('#route').appendChild(lab);
+    });
+  });
+  const show = (el, on) => { el.classList.toggle('on', on); el.classList.toggle('off', !on); };
+  let scrolled = false, hintT = null;
+  addEventListener('airmail:ready', (e) => {
+    $('#loading').classList.add('gone');
+    if (!e.detail.capture) setTimeout(() => show($('#title'), true), 250);
+    setTimeout(() => show($('#letter'), true), e.detail.capture ? 0 : 900);
+  });
+  addEventListener('airmail:scrolled', () => {
+    if (scrolled) return; scrolled = true; show($('#title'), false);
+    $('#hint').classList.add('on'); clearTimeout(hintT); hintT = setTimeout(() => $('#hint').classList.remove('on'), 6000);
+  });
+  addEventListener('airmail:chapter', (e) => {
+    const c0 = CH[e.detail.i], c = { no: 'Chapter ' + c0.no, name: c0.name, line: c0.line }, el = $('#caption');
+    show(el, false);
+    setTimeout(() => { el.querySelector('.no').textContent = c.no; el.querySelector('h2').textContent = c.name; el.querySelector('p').textContent = c.line; show(el, true); }, el.classList.contains('on') || el.classList.contains('off') ? 420 : 600);
+    [...$('#route').children].forEach((s, i) => s.classList.toggle('here', i === e.detail.i));
+  });
+  addEventListener('airmail:stamp', (e) => { const slot = stamps.children[e.detail.i]; slot.classList.add('got'); slot.querySelector('.stamp')?.classList.add('on'); });
+  addEventListener('airmail:end', () => show($('#end'), true));
+  addEventListener('airmail:progress', (e) => {
+    $('#bar i').style.width = (Math.max(0, Math.min(1, e.detail.p)) * 100) + '%';
+    if (e.detail.p < 0.95 && $('#end').classList.contains('on')) show($('#end'), false);
+  });
+  const snd = $('#sound');
+  snd.addEventListener('click', () => dispatchEvent(new CustomEvent('airmail:sound-toggle')));
+  addEventListener('airmail:sound', (e) => {
+    const on = e.detail.on && e.detail.running;
+    snd.querySelector('span').textContent = !e.detail.on ? 'sound off' : e.detail.running ? 'sound on' : 'tap for sound';
+    snd.classList.toggle('off', !on); snd.setAttribute('aria-pressed', String(on));
+    if (e.detail.running) $('#title .snd-hint')?.remove();
+  });
+  addEventListener('airmail:reset', () => { [...stamps.children].forEach((s) => { s.classList.remove('got'); s.querySelector('.stamp')?.classList.remove('on'); }); show($('#end'), false); });
+})();
+</script>
+<script type="module" src="./scene.js"></script>
+</body>
+</html>
